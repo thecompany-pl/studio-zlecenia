@@ -941,10 +941,10 @@ function drawSettings(s) {
       <div class="card" style="margin-bottom:20px"><div class="card-t">Zlecenia studyjne</div>
         <label class="lbl">Zarządzający studiem</label>
         <input class="in" id="stMgr" value="${esc(s.studio.manager || '')}" placeholder="imie.nazwisko@tc.pl" style="padding:9px 12px">
-        <div class="hint" style="margin-bottom:12px">Akceptuje realizacje i zgody na pracę poza ${B.rea.work[0]}:00–${B.rea.work[1]}:00. Puste = akceptują admini.</div>
+        <div class="hint" style="margin-bottom:12px">Akceptuje realizacje i dostaje maile o nowych zleceniach. Puste = admini.</div>
         <label class="lbl">Adres studia (lokalizacja w kalendarzu)</label>
         <input class="in" id="stLoc" value="${esc(s.studio.location || '')}" placeholder="np. ul. Przykładowa 1, Warszawa" style="padding:9px 12px">
-        <label class="chk" style="margin-top:14px"><input type="checkbox" id="stCan" ${s.studio.canApprove ? 'checked' : ''}> Osoby ze studia mogą akceptować realizacje w godzinach pracy</label>
+        <label class="chk" style="margin-top:14px"><input type="checkbox" id="stCan" ${s.studio.canApprove ? 'checked' : ''}> Każda osoba ze studia może akceptować realizacje, także poza godzinami pracy</label>
         <label class="chk"><input type="checkbox" id="stNot" ${s.studio.notifyNew ? 'checked' : ''}> Mail o nowym zleceniu studyjnym także do całego studia</label>
         <div style="text-align:right;margin-top:12px"><button class="btn btn-g btn-sm" id="stSave">Zapisz</button></div></div>
       <div class="card"><div class="card-t">Dni wolne</div>

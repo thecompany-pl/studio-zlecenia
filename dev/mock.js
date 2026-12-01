@@ -41,7 +41,7 @@
   const full = p => { const u = me(); const studio = u.role !== 'user'; return Object.assign({}, p, { maxRevisions: 3, can: { decide: (p.requesterEmail === u.email || p.ownerEmail === u.email) && p.status === 'Do akceptacji', studio, claim: studio && !p.assigneeEmail && p.status !== 'Odrzucone', reject: studio && p.status !== 'Odrzucone' && p.status !== 'Gotowe' && (!p.assigneeEmail || p.assigneeEmail === u.email || u.role === 'admin'), edit: studio && p.status !== 'Odrzucone' && (p.assigneeEmail === u.email || u.role === 'admin') } }); };
   const get = id => { const p = P.find(x => x.id === id); if (!p) throw new Error('Nie znaleziono zlecenia.'); return p; };
   // --- zlecenia studyjne (realizacje): zajętość jak w prawdziwym kalendarzu studia ---
-  const STS = { manager: 'k.manager@example.com', canApprove: false, notifyNew: false, location: 'ul. Przykładowa 1, Warszawa' };
+  const STS = { manager: 'k.manager@example.com', canApprove: true, notifyNew: false, location: 'ul. Przykładowa 1, Warszawa' };
   const isMgr = () => me().role === 'admin' || ME === STS.manager;
   const canAppr = () => isMgr() || (me().role !== 'user' && STS.canApprove);
   const hsM = () => dl_holidaySet(HOLS);
@@ -83,7 +83,7 @@
       outOfHours: terms.some(t => t.outOfHours && t.status === 'Czeka'), conflict: terms.some(t => t.conflict && t.status === 'Czeka'), pendingCount: terms.filter(t => t.status === 'Czeka').length });
     if (!full) return out;
     const mine = r.assignees.some(a => a.email === ME);
-    out.terms = terms.map(t => Object.assign({}, t, { hasEvent: !!t.eventId, canApprove: (t.status === 'Czeka' || t.status === 'Propozycja') && (isMgr() || (!t.outOfHours && studio && STS.canApprove)),
+    out.terms = terms.map(t => Object.assign({}, t, { hasEvent: !!t.eventId, canApprove: (t.status === 'Czeka' || t.status === 'Propozycja') && (isMgr() || (studio && STS.canApprove)),
       canCancel: ['Czeka', 'Propozycja', 'Zaakceptowany'].includes(t.status) && (r.requesterEmail === ME || studio || canAppr()) }));
     out.comments = (COMMENTS[r.id] || []); out.linkedMontage = r.linkedMontage || []; out.agendaText = r.agendaText || ''; out.logoBrand = r.logoBrand || ''; out.holdOpen = !!r.holdOpen; out.history = HIST[r.id] || [{ ts: r.createdAt, actor: r.requesterEmail, action: 'Zgłoszenie realizacji', details: '' }];
     out.can = { edit: ['Czeka na akceptację', 'Zaakceptowane', 'Propozycja terminu'].includes(reaSt(terms)) && (r.requesterEmail === ME || studio || canAppr()), approve: out.terms.some(t => t.canApprove), approveAny: canAppr(), manager: isMgr(), studio, acceptProposal: r.requesterEmail === ME && terms.some(t => t.status === 'Propozycja'), reopen: isMgr() && reaSt(terms) === 'Zaakceptowane' && !!r.holdOpen,
@@ -121,7 +121,6 @@
       items.forEach(it => {
         const t = TERMS.find(x => x.id === it.id), n = Object.assign({}, t, it);
         n.outOfHours = sr_outOfHours(n, hsM());
-        if (n.outOfHours && !isMgr()) throw new Error(n.date + ': termin poza godzinami pracy akceptuje zarządzający studiem.');
         if (n.outOfHours && !(opts && opts.overtime)) throw new Error('Zaznacz „Zgoda na pracę poza godzinami”.');
         const c = sr_conflict(n, busyOf(n.date, t.id).filter(b => !b.tentative));
         if (c) throw new Error(n.date + ': termin nachodzi na ' + c.start + '–' + c.end + ' (' + c.label + ').');

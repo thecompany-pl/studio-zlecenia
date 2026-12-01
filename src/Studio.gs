@@ -42,10 +42,10 @@ function managerEmails_() {
   return m ? [m] : rows_('Dostep').filter(function (r) { return r.role === 'admin'; }).map(function (r) { return r.email; });
 }
 function isManager_(u) { return u.role === 'admin' || (!!studioManager_() && u.email === studioManager_()); }
-function studioCanApprove_() { return prop_('STUDIO_CAN_APPROVE') === '1'; }
-// Czy u może zaakceptować jakikolwiek termin; termin poza godzinami pracy zawsze wymaga zarządzającego.
+// Domyślnie każda osoba ze studia akceptuje realizacje, także poza godzinami pracy (wyłączenie w Ustawieniach).
+function studioCanApprove_() { return prop_('STUDIO_CAN_APPROVE') !== '0'; }
 function canApproveAny_(u) { return isManager_(u) || (isStudio_(u) && studioCanApprove_()); }
-function canApproveTerm_(u, t) { return isManager_(u) || (!t.outOfHours && isStudio_(u) && studioCanApprove_()); }
+function canApproveTerm_(u, t) { return canApproveAny_(u); }
 function canSeeRea_(u, r) { return r.requesterEmail === u.email || isStudio_(u) || canApproveAny_(u); }
 function canApprove_(u) { return canApproveAny_(u); }  // zgodność z getBootstrap
 
@@ -59,7 +59,7 @@ function saveStudioSettings(s) {
   if (email && (!/^[^@\s]+@[^@\s]+$/.test(email) || !domainOk_(email))) throw new Error('Podaj firmowy adres e-mail zarządzającego.');
   var p = props_();
   p.setProperty('STUDIO_MANAGER', email);
-  p.setProperty('STUDIO_CAN_APPROVE', s.canApprove ? '1' : '');
+  p.setProperty('STUDIO_CAN_APPROVE', s.canApprove ? '1' : '0');
   p.setProperty('STUDIO_NOTIFY_NEW', s.notifyNew ? '1' : '0');
   p.setProperty('STUDIO_LOCATION', String(s.location || '').trim().slice(0, 200));
   return getSettings();
@@ -601,7 +601,6 @@ function approveTerms(id, items, opts) {
       var n = Object.assign({}, t, { date: String(it.date || t.date), ready: String(it.ready || t.ready), start: String(it.start || t.start), end: String(it.end || t.end) }, extras_(it, t));
       validateTerm_(n);
       n.outOfHours = sr_outOfHours(n, hs);
-      if (n.outOfHours && !isManager_(u)) throw new Error(n.date + ': termin poza godzinami pracy akceptuje zarządzający studiem.');
       if (n.outOfHours && !opts.overtime) throw new Error('Zaznacz „Zgoda na pracę poza godzinami” — część terminów wypada poza ' + SR_WORK[0] + ':00–' + SR_WORK[1] + ':00.');
       return { old: t, t: n };
     });
@@ -636,7 +635,6 @@ function proposeTerms(id, items, comment) {
       if (!t || (t.status !== TERM.pending && t.status !== TERM.proposal)) throw new Error('Termin ' + it.id + ' nie czeka na akceptację.');
       var n = Object.assign({}, t, { date: String(it.date), ready: String(it.ready), start: String(it.start), end: String(it.end) }, extras_(it, t));
       validateTerm_(n);
-      if (sr_outOfHours(n, hs) && !isManager_(u)) throw new Error(n.date + ': termin poza godzinami pracy proponuje zarządzający studiem.');
       return { t: t, prop: { date: n.date, ready: n.ready, start: n.start, end: n.end, teardownMin: n.teardownMin, travelMin: n.travelMin } };
     });
     picked.forEach(function (x) {

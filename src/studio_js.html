@@ -881,7 +881,7 @@ function drawRea(p) {
   const approveCard = appr ? `<div class="card"><div class="card-t">Decyzja</div>
       <div class="hint" style="margin:0 0 12px">Zaznacz terminy po lewej. Przed akceptacją ustaw gotowość ekipy, zwijanie${p.kind === 'wyjazd' || p.location ? ' i dojazd' : ''} — zgłaszający dostanie „było → jest”.</div>
       <label class="bk-t" style="margin-bottom:12px">Potrzebna obsada<select class="sel" id="apStaff">${[1, 2, 3, 4].map(n => `<option ${p.staffNeeded === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      ${anyOut ? `<label class="chk warnbox"><input type="checkbox" id="apOver" ${p.can.manager ? '' : 'disabled'}> Zgoda na pracę poza godzinami ${B.rea.work[0]}:00–${B.rea.work[1]}:00${p.can.manager ? '' : ' <span class="dim">(tylko zarządzający)</span>'}</label>` : ''}
+      ${anyOut ? `<label class="chk warnbox"><input type="checkbox" id="apOver"> Zgoda na pracę poza godzinami ${B.rea.work[0]}:00–${B.rea.work[1]}:00</label>` : ''}
       <button class="btn btn-p btn-lg" id="apOk" style="width:100%;margin-top:6px">Akceptuj zaznaczone</button>
       <button class="btn-t btn" id="apPropOpen" style="margin-top:6px">Zaproponuj inny termin</button>
       <div id="apPropBox" hidden><div class="hint">Ustaw proponowane godziny w zaznaczonych terminach po lewej.</div><textarea class="in" id="apPropIn" style="min-height:80px;margin-top:8px" placeholder="Komentarz dla zgłaszającego (opcjonalnie)"></textarea>
