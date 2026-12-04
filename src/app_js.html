@@ -292,8 +292,7 @@ function stepBrief() {
   ${fieldWrap('category', 'Kategoria', chips('category', B.categories, false, c => `${ICON[c] || ''}<span style="text-transform:capitalize">${esc(c)}</span>`))}
   ${fieldWrap('formats', 'Format', chips('formats', B.formats, true), { hint: 'Możesz wybrać kilka.' })}
   ${fieldWrap('platforms', 'Platforma publikacji', chips('platforms', B.platforms, true), { hint: 'Możesz wybrać kilka.' })}
-  ${fieldWrap('priority', 'Priorytet', chips('priority', B.priorities, false, p => `<span class="pdot p-${p.key}"></span>${esc(p.label)}`) +
-    `<div class="sla">${B.priorities.map(p => `<div><b>${esc(p.label)}</b>${esc(p.sla)}</div>`).join('')}</div>`)}
+  ${fieldWrap('priority', 'Priorytet', chips('priority', B.priorities, false, p => `<span class="pdot p-${p.key}"></span>${esc(p.label)}`))}
   <div class="row2">
     ${fieldWrap('materialsLink', 'Link do materiałów', `<input class="in" data-k="materialsLink" type="url" value="${esc(d.materialsLink)}" placeholder="np. drive.google.com/…">`, { hint: 'Surówki zostają na Drive / TransferNow — tu tylko link.', opt: d.category === 'avatar' })}
     ${fieldWrap('publishDate', 'Data publikacji', `<input class="in" data-k="publishDate" type="date" value="${esc(d.publishDate)}">`, { opt: true, hint: 'Kiedy materiał idzie w świat.' })}
