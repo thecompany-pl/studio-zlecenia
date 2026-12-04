@@ -37,8 +37,8 @@
   // Dane atrapy przeżywają przeładowanie i zmianę ?as= (sessionStorage), żeby dało się przejść flow zgłaszający → studio.
   try { const saved = JSON.parse(sessionStorage.getItem('mockP3') || 'null'); if (saved) { P.splice(0, P.length, ...saved.P); seq = saved.seq; } } catch (e) {}
   const persist = () => { try { sessionStorage.setItem('mockP3', JSON.stringify({ P, seq })); } catch (e) {} };
-  const tile = p => ({ id: p.id, title: p.title, status: p.status, brand: p.brand, category: p.category, formats: p.formats, priority: p.priority, deadline: p.deadline, confirmedDeadline: p.confirmedDeadline, assigneeEmail: p.assigneeEmail, assigneeName: p.assigneeName, requesterName: p.requesterName, createdAt: p.createdAt, coverThumb: p.coverThumb });
-  const full = p => { const u = me(); const studio = u.role !== 'user'; return Object.assign({}, p, { maxRevisions: 3, can: { decide: (p.requesterEmail === u.email || p.ownerEmail === u.email) && p.status === 'Do akceptacji', studio, claim: studio && !p.assigneeEmail && p.status !== 'Odrzucone', reject: studio && p.status !== 'Odrzucone' && p.status !== 'Gotowe' && (!p.assigneeEmail || p.assigneeEmail === u.email || u.role === 'admin'), edit: studio && p.status !== 'Odrzucone' && (p.assigneeEmail === u.email || u.role === 'admin') } }); };
+  const tile = p => ({ id: p.id, title: p.title, status: p.status, brand: p.brand, category: p.category, formats: p.formats, priority: p.priority, deadline: p.deadline, confirmedDeadline: p.confirmedDeadline, assigneeEmail: p.assigneeEmail, assigneeName: p.assigneeName, requesterName: p.requesterName, createdAt: p.createdAt, coverThumb: p.coverThumb, linkedRea: p.linkedRea || '', reaTitle: p.reaTitle || '' });
+  const full = p => { const u = me(); const studio = u.role !== 'user'; return Object.assign({}, p, { linkedRea: p.linkedRea ? { id: p.linkedRea, title: p.reaTitle } : null, maxRevisions: 3, can: { decide: (p.requesterEmail === u.email || p.ownerEmail === u.email) && p.status === 'Do akceptacji', studio, claim: studio && !p.assigneeEmail && p.status !== 'Odrzucone', reject: studio && p.status !== 'Odrzucone' && p.status !== 'Gotowe' && (!p.assigneeEmail || p.assigneeEmail === u.email || u.role === 'admin'), edit: studio && p.status !== 'Odrzucone' && (p.assigneeEmail === u.email || u.role === 'admin') } }); };
   const get = id => { const p = P.find(x => x.id === id); if (!p) throw new Error('Nie znaleziono zlecenia.'); return p; };
   // --- zlecenia studyjne (realizacje): zajętość jak w prawdziwym kalendarzu studia ---
   const STS = { manager: 'k.manager@example.com', canApprove: true, notifyNew: false, location: 'ul. Przykładowa 1, Warszawa' };
@@ -85,7 +85,7 @@
     const mine = r.assignees.some(a => a.email === ME);
     out.terms = terms.map(t => Object.assign({}, t, { hasEvent: !!t.eventId, canApprove: (t.status === 'Czeka' || t.status === 'Propozycja') && (isMgr() || (studio && STS.canApprove)),
       canCancel: ['Czeka', 'Propozycja', 'Zaakceptowany'].includes(t.status) && (r.requesterEmail === ME || studio || canAppr()) }));
-    out.comments = (COMMENTS[r.id] || []); out.linkedMontage = r.linkedMontage || []; out.agendaText = r.agendaText || ''; out.logoBrand = r.logoBrand || ''; out.holdOpen = !!r.holdOpen; out.history = HIST[r.id] || [{ ts: r.createdAt, actor: r.requesterEmail, action: 'Zgłoszenie realizacji', details: '' }];
+    out.comments = (COMMENTS[r.id] || []); out.linkedMontage = r.linkedMontage || []; out.montageInfo = out.linkedMontage.map(id => P.find(x => x.id === id)).filter(Boolean).map(x => ({ id: x.id, title: x.title, status: x.status, assigneeName: x.assigneeName })); out.agendaText = r.agendaText || ''; out.logoBrand = r.logoBrand || ''; out.holdOpen = !!r.holdOpen; out.history = HIST[r.id] || [{ ts: r.createdAt, actor: r.requesterEmail, action: 'Zgłoszenie realizacji', details: '' }];
     out.can = { edit: ['Czeka na akceptację', 'Zaakceptowane', 'Propozycja terminu'].includes(reaSt(terms)) && (r.requesterEmail === ME || studio || canAppr()), approve: out.terms.some(t => t.canApprove), approveAny: canAppr(), manager: isMgr(), studio, acceptProposal: r.requesterEmail === ME && terms.some(t => t.status === 'Propozycja'), reopen: isMgr() && reaSt(terms) === 'Zaakceptowane' && !!r.holdOpen,
       claim: studio && live && !mine && r.assignees.length < r.staffNeeded, release: studio && mine && live, staff: canAppr() && live, montage: studio || r.requesterEmail === ME };
     return out;
@@ -105,7 +105,7 @@
       const id = addRea(Object.assign({}, p, { requesterEmail: ME, agendaFile: p.agendaFile ? { id: p.agendaFile.id, name: p.agendaFile.name, size: p.agendaFile.size } : null }), terms);
       return reaOut(reaGet(id), true);
     },
-    listRealizations: scope => REAL.filter(r => scope === 'pending' ? canAppr() && ['Czeka na akceptację', 'Propozycja terminu'].includes(reaSt(tOf(r.id))) : scope === 'all' ? true : r.requesterEmail === ME).map(r => Object.assign(reaOut(r, false), scope === 'mine' ? { termsLite: tOf(r.id).map(t => ({ date: t.date, start: t.start, end: t.end, status: t.status })) } : {})),
+    listRealizations: scope => REAL.filter(r => scope === 'pending' ? canAppr() && ['Czeka na akceptację', 'Propozycja terminu'].includes(reaSt(tOf(r.id))) : scope === 'all' ? true : r.requesterEmail === ME).map(r => Object.assign(reaOut(r, false), { montageCount: (r.linkedMontage || []).length }, scope === 'mine' ? { termsLite: tOf(r.id).map(t => ({ date: t.date, start: t.start, end: t.end, status: t.status })) } : {})),
     updateReaDetails: (id, patch) => {
       const r = reaGet(id);
       if (String(patch.description || '').trim().length < 40) throw new Error('Popraw: opis (min. 40 znaków).');
@@ -151,6 +151,8 @@
     submitRequest: d => {
       const id = 'STU-2026-' + String(++seq).padStart(4, '0');
       const p = mk(id, d.title, d.brand, d.category, d.priority, 'Nowe', d.workDays, null, { description: d.description, requesterName: d.requesterName, requesterEmail: ME, ownerEmail: d.ownerEmail, formats: d.formats, platforms: d.platforms, materialsLink: d.materialsLink, publishDate: d.publishDate, scriptFiles: d.scriptFiles, timecodesFile: d.timecodesFile, timecodes: d.timecodes, coverThumb: d.coverThumb, coverFileId: d.cover ? d.cover.id : '' });
+      const lr = typeof REAL !== 'undefined' && REAL.find(r => r.id === d.linkedRea);
+      if (lr) { p.linkedRea = lr.id; p.reaTitle = lr.title; lr.linkedMontage = (lr.linkedMontage || []).concat(id); }
       P.push(p); return { id, deadline: p.deadline };
     },
     listBoard: () => P.map(tile),

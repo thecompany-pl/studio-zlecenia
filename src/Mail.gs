@@ -27,7 +27,10 @@ function mailHtml_(heading, intro, rows, button, note) {
     '<div style="font-size:21px;color:#16161a;font-weight:500;line-height:1.3;margin-bottom:10px">' + heading + '</div>' +
     '<div style="font-size:14px;color:#4a4a52;line-height:1.55;margin-bottom:18px">' + intro + '</div>' +
     '<table style="width:100%;border-collapse:collapse;border-top:1px solid #ececf0">' + tr + '</table>' +
-    (button ? '<div style="margin-top:22px"><a href="' + button[1] + '" style="display:inline-block;background:#DC143C;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-size:14px;font-weight:500">' + esc_(button[0]) + '</a></div>' : '') +
+    (button ? '<div style="margin-top:22px">' + (Array.isArray(button[0]) ? button : [button]).map(function (b, i) {
+      return '<a href="' + b[1] + '" style="display:inline-block;margin:0 8px 8px 0;' + (i ? 'background:#fff;color:#16161a;border:1px solid #d6d6dc;padding:11px 19px' : 'background:#DC143C;color:#fff;padding:12px 20px') +
+        ';text-decoration:none;border-radius:10px;font-size:14px;font-weight:500">' + esc_(b[0]) + '</a>';
+    }).join('') + '</div>' : '') +
     (note ? '<div style="margin-top:18px;font-size:12px;color:#7a7a84;line-height:1.5">' + note + '</div>' : '') +
     '</div></div></div>';
 }

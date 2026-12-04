@@ -620,7 +620,7 @@ function reaGroup(r) {
 
 function reaBadges(r) {
   return [r.count > 1 ? `<span class="badge-s">seria ×${r.count}</span>` : '', r.outOfHours ? '<span class="badge-s warn">poza godzinami</span>' : '',
-    r.conflict ? '<span class="badge-s bad">kolizja</span>' : '', r.boardConsent === 'Nie' ? '<span class="badge-s bad">brak zgody Zarządu</span>' : ''].join('');
+    r.conflict ? '<span class="badge-s bad">kolizja</span>' : '', r.montageCount ? `<span class="badge-s mt">montaż zlecony${r.montageCount > 1 ? ' ×' + r.montageCount : ''}</span>` : '', r.boardConsent === 'Nie' ? '<span class="badge-s bad">brak zgody Zarządu</span>' : ''].join('');
 }
 function reaRow(r, withAxis) {
   const n = r.next;
@@ -898,13 +898,18 @@ function drawRea(p) {
       ${p.can.staff && !appr ? `<label class="bk-t" style="margin-top:10px">Potrzebna obsada<select class="sel" id="stNeed">${[1, 2, 3, 4].map(n => `<option ${p.staffNeeded === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
     </div>` : (p.assignees.length ? `<div class="card"><div class="card-t">Obsada</div>${esc(p.assignees.map(a => a.name).join(', '))}</div>` : '');
   const anyCancel = p.terms.some(t => t.canCancel);
-  const actions = (p.can.montage || anyCancel) ? `<div class="card">${p.can.montage ? `<button class="btn btn-g" id="mkMontage" style="width:100%">${ICON.rolka} Utwórz zlecenie montażowe</button><div class="hint">Otworzy kreator montażu z tytułem i linkiem do tej realizacji.</div>` : ''}
-      ${anyCancel ? `<button class="btn btn-g" id="cAll" style="width:100%;margin-top:${p.can.montage ? 14 : 0}px">Anuluj ${p.terms.filter(t => t.canCancel).length > 1 ? 'wszystkie przyszłe terminy' : 'zlecenie'}</button><div class="hint">Zwolni sloty w kalendarzu studia.</div>` : ''}</div>` : '';
+  const mi = p.montageInfo || [];
+  const montageCard = mi.length ? `<div class="card mt-card"><div class="card-t">Montaż zlecony</div>
+      ${mi.map(m => `<button class="mt-row" data-go="/projekt/${esc(m.id)}"><span class="nm">${esc(m.title)}</span><span class="muted">${esc(m.id)}${m.assigneeName ? ' · ' + esc(m.assigneeName) : ''}</span><span class="badge-s">${esc(m.status)}</span></button>`).join('')}
+      <div class="hint">Materiały, poprawki i odbiór gotowego filmu prowadzimy w zleceniu montażowym.</div>
+      ${p.can.montage ? `<button class="btn-t btn" id="mkMontage">+ Dodaj kolejne zlecenie montażowe</button>` : ''}</div>` : '';
+  const actions = montageCard + ((!mi.length && p.can.montage) || anyCancel ? `<div class="card">${!mi.length && p.can.montage ? `<button class="btn btn-p" id="mkMontage" style="width:100%">${ICON.rolka} Zleć montaż tych nagrań</button><div class="hint">Otworzy kreator montażu z tytułem i linkiem do tej realizacji. Dalej montaż prowadzimy w zleceniu montażowym.</div>` : ''}
+      ${anyCancel ? `<button class="btn btn-g" id="cAll" style="width:100%;margin-top:${!mi.length && p.can.montage ? 14 : 0}px">Anuluj ${p.terms.filter(t => t.canCancel).length > 1 ? 'wszystkie przyszłe terminy' : 'zlecenie'}</button><div class="hint">Zwolni sloty w kalendarzu studia.</div>` : ''}</div>` : '');
   const banner = props.length && p.can.acceptProposal ? `<div class="card sec bk-prop"><div class="w5">Studio proponuje inny termin</div>${props.map(t => `<div style="margin-top:6px"><b>${esc(termLine(t.proposed))}</b> <span class="dim">(było: ${esc(termLine(t))})</span></div>`).join('')}
       ${props[0].decisionNote ? `<div class="rej-why" style="margin-top:8px">${esc(props[0].decisionNote)}</div>` : ''}
       <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><button class="btn btn-p" id="propOk">Przyjmuję termin</button><span class="hint" style="margin:auto 0">Nie pasuje? Napisz w komentarzu poniżej.</span></div></div>`
     : p.status === RS().ok ? `<div class="card sec ok-banner"><span class="ok-dot">${ICON.check}</span><div style="flex:1"><div class="w5">Zaakceptowane</div><div class="muted" style="font-size:13px">${p.holdOpen ? 'Zlecenie zostaje otwarte mimo minionych terminów.' : 'Terminy są w kalendarzu studia, zaproszenia poszły mailem.'}</div></div>${p.can.reopen ? '<button class="btn btn-g btn-sm" id="reopen">Oznacz jako zrealizowane</button>' : ''}</div>`
-    : p.status === RS().done ? `<div class="card sec ok-banner"><span class="ok-dot">${ICON.check}</span><div style="flex:1"><div class="w5">Zrealizowane</div><div class="muted" style="font-size:13px">Wszystkie terminy minęły.${p.delivery === 'Zmontowany materiał' ? ' Czas na zlecenie montażowe.' : ''}</div></div>${p.can.reopen ? '<button class="btn btn-g btn-sm" id="reopen">Cofnij</button>' : ''}</div>`
+    : p.status === RS().done ? `<div class="card sec ok-banner"><span class="ok-dot">${ICON.check}</span><div style="flex:1"><div class="w5">Zrealizowane</div><div class="muted" style="font-size:13px">Wszystkie terminy minęły.${(p.montageInfo || []).length ? ' Montaż jest zlecony — dalej wszystko w zleceniu montażowym.' : ' Czas na zlecenie montażowe.'}</div></div>${p.can.reopen ? '<button class="btn btn-g btn-sm" id="reopen">Cofnij</button>' : ''}</div>`
     : p.status === RS().pending ? `<div class="card sec bk-wait"><div class="w5">Czeka na akceptację studia</div><div class="muted" style="font-size:13px">Godziny realizacji potwierdzamy indywidualnie. Slot jest wstępnie zablokowany w portalu.</div></div>`
     : p.status === RS().rejected ? `<div class="card sec rej-banner"><span class="rej-dot">${ICON.x}</span><div><div class="w5">Odrzucone</div><div class="rej-why">${esc((p.terms.find(t => t.decisionNote) || {}).decisionNote || '')}</div></div></div>`
     : p.status === RS().cancelled ? `<div class="card sec"><div class="w5">Anulowane</div></div>` : '';
@@ -1057,5 +1062,10 @@ function bindReaPage(p) {
     store.set('stz_step', 0); if (typeof W !== 'undefined') { W.d = null; W.step = 0; }
     nav.push('/nowe');
   });
+  if (window.AUTO_MONT === p.id) {
+    window.AUTO_MONT = null;
+    if ((p.montageInfo || []).length) toast('Montaż z tych nagrań jest już zlecony — szczegóły w karcie „Montaż zlecony”.');
+    else if (p.can.montage && $('#mkMontage')) $('#mkMontage').click();
+  }
 }
 </script>

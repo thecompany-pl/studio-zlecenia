@@ -412,6 +412,8 @@ function reaOut_(r, terms, u, full) {
   out.notes = r.notes; out.agendaFile = json_(r.agendaFile, null); out.seriesRule = json_(r.seriesRule, null); out.conflictReason = r.conflictReason;
   out.agendaText = r.agendaText || ''; out.logoBrand = r.logoBrand || ''; out.holdOpen = String(r.holdOpen) === '1';
   out.linkedMontage = String(r.linkedMontageId || '').split(',').filter(String);
+  out.montageInfo = out.linkedMontage.length ? rows_('Projekty').filter(function (x) { return out.linkedMontage.indexOf(x.id) >= 0; })
+    .map(function (x) { return { id: x.id, title: x.title, status: x.status, assigneeName: x.assigneeName }; }) : [];
   out.terms = terms.map(function (t) {
     var future = toDate_(t.date, sr_block(t).from) > now;
     return { id: t.id, n: t.n, date: t.date, ready: t.ready, start: t.start, end: t.end, teardownMin: t.teardownMin, travelMin: t.travelMin,
@@ -462,6 +464,7 @@ function listRealizations(scope) {
     var terms = (by[r.id] || []).sort(function (a, b) { return (a.date + a.ready).localeCompare(b.date + b.ready); });
     var o = reaOut_(r, terms, u, false);
     if (scope !== 'pending' && scope !== 'all') o.termsLite = terms.map(function (t) { return { date: t.date, start: t.start, end: t.end, status: t.status }; });
+    o.montageCount = String(r.linkedMontageId || '').split(',').filter(String).length;
     return o;
   });
 }
@@ -787,6 +790,19 @@ function setStaffNeeded(id, n) {
   return getRealization(id);
 }
 
+// { 'STU-…': { id: 'REA-…', title } } — z którymi nagraniami związane jest zlecenie montażowe.
+function reaByProject_() {
+  var m = {};
+  rows_('Realizacje').forEach(function (r) {
+    String(r.linkedMontageId || '').split(',').filter(String).forEach(function (pid) { m[pid] = { id: r.id, title: r.title }; });
+  });
+  return m;
+}
+function withRea_(tiles) {
+  var m = reaByProject_();
+  return tiles.map(function (t) { var x = m[t.id]; if (x) { t.linkedRea = x.id; t.reaTitle = x.title; } return t; });
+}
+
 // Zlecenie montażowe założone z realizacji (kreator montażu dostaje id realizacji w szkicu).
 function linkMontage_(reaId, projectId, u) {
   try {
@@ -1007,10 +1023,19 @@ function reaRows_(r, terms) {
   return rows;
 }
 
+// Wyróżniony blok w mailach do zgłaszającego: montaż z tych nagrań można zlecić od razu, bez szukania opcji w portalu.
+function montageCta_() {
+  return '<div style="margin-top:16px;padding:14px 16px;border-radius:12px;background:#fdecef;border:1px solid #f5c2cc;color:#16161a">' +
+    '<div style="font-weight:600;color:#DC143C;margin-bottom:4px">Potrzebujesz montażu z tych nagrań?</div>' +
+    'Zleć go od razu przyciskiem <b>Zleć montaż tych nagrań</b> poniżej: kreator montażu otworzy się z tytułem i linkiem do tej realizacji. ' +
+    'Po zleceniu montażu materiały, poprawki i odbiór prowadzimy już w zleceniu montażowym.</div>';
+}
+function montageLink_(id) { return reaLink_(id) + '&m=1'; }
+
 function sendReaSubmittedMail_(r, terms) {
   send_(r.id, [r.requesterEmail], [], 'Przyjęliśmy zgłoszenie: ' + r.title,
-    mailHtml_('Zgłoszenie czeka na akceptację', 'Dzięki! „' + esc_(r.title) + '" trafiło do studia. Godziny realizacji potwierdzamy indywidualnie — dostaniesz maila z decyzją albo propozycją terminu.',
-      reaRows_(r, terms), ['Zobacz zgłoszenie', reaLink_(r.id)]));
+    mailHtml_('Zgłoszenie czeka na akceptację', 'Dzięki! „' + esc_(r.title) + '" trafiło do studia. Godziny realizacji potwierdzamy indywidualnie — dostaniesz maila z decyzją albo propozycją terminu.' + montageCta_(),
+      reaRows_(r, terms), [['Zleć montaż tych nagrań', montageLink_(r.id)], ['Zobacz zgłoszenie', reaLink_(r.id)]]));
 }
 
 function sendReaApprovalMail_(r, terms) {
@@ -1030,8 +1055,8 @@ function sendReaApprovedMail_(r, done, u) {
   var changed = done.some(function (t) { return t.before; });
   send_(r.id, [r.requesterEmail], json_(r.assignees, []).map(function (a) { return a.email; }), 'Zaakceptowane: ' + r.title + ' · ' + termWhen_(done[0]).split(' (')[0] + (done.length > 1 ? ' i ' + (done.length - 1) + ' więcej' : ''),
     mailHtml_('Studio potwierdza realizację', '<b>' + esc_(u.name) + '</b> zaakceptował(a) „' + esc_(r.title) + '". ' + (changed ? 'Godziny zostały skorygowane — sprawdź „było → jest". ' : '') +
-      'Termin jest w kalendarzu studia, zaproszenie przyjdzie osobno.<br><br>Pod linkiem do zlecenia (jest też w opisie wydarzenia w kalendarzu) możesz <b>edytować szczegóły</b>: tytuł, opis, agendę, link do spotkania, lokalizację i uwagi. Zmiany od razu trafią do wydarzenia. Zmianę godzin ustal ze studiem w komentarzu pod zleceniem.',
-      reaRows_(r, done), ['Zobacz lub edytuj zlecenie', reaLink_(r.id)]), u.email);
+      'Termin jest w kalendarzu studia, zaproszenie przyjdzie osobno.<br><br>Pod linkiem do zlecenia (jest też w opisie wydarzenia w kalendarzu) możesz <b>edytować szczegóły</b>: tytuł, opis, agendę, link do spotkania, lokalizację i uwagi. Zmiany od razu trafią do wydarzenia. Zmianę godzin ustal ze studiem w komentarzu pod zleceniem.' + montageCta_(),
+      reaRows_(r, done), [['Zleć montaż tych nagrań', montageLink_(r.id)], ['Zobacz lub edytuj zlecenie', reaLink_(r.id)]]), u.email);
 }
 
 function sendReaProposalMail_(r, list, comment, u) {

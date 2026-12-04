@@ -175,17 +175,18 @@ function tile_(r) {
 
 function listBoard() {
   requireStudio_();
-  return rows_('Projekty').map(tile_);
+  return withRea_(rows_('Projekty').map(tile_));
 }
 
 // Studio: zlecenia przyjęte do realizacji; pozostali: zgłoszone przez siebie albo jako owner.
 function listMine() {
   var u = me_();
   var studio = isStudio_(u);
-  return rows_('Projekty').filter(function (r) {
+  var list = rows_('Projekty').filter(function (r) {
     if (studio) return r.assigneeEmail === u.email;
     return r.requesterEmail === u.email || String(r.ownerEmail).toLowerCase() === u.email;
   }).map(tile_);
+  return withRea_(list);
 }
 
 // Studio widzi wszystko; zgłaszający i owner — swoje; ktoś z linkiem z maila (token) — tylko to jedno zlecenie.
@@ -207,7 +208,7 @@ function getProject(id, token) {
     platforms: String(r.platforms).split(', ').filter(String), priority: r.priority, materialsLink: r.materialsLink,
     publishDate: r.publishDate, presetKey: r.presetKey, workDays: r.workDays, deadline: r.deadline,
     confirmedDeadline: r.confirmedDeadline, assigneeEmail: r.assigneeEmail, assigneeName: r.assigneeName,
-    claimedAt: r.claimedAt, deliveryLink: r.deliveryLink,
+    claimedAt: r.claimedAt, deliveryLink: r.deliveryLink, linkedRea: reaByProject_()[r.id] || null,
     scriptFiles: json_(r.scriptFiles, []), timecodesFile: json_(r.timecodesFile, null),
     timecodes: json_(r.timecodes, []), coverFileId: r.coverFileId, coverThumb: r.coverThumb,
     finalFile: json_(r.finalFile, null),

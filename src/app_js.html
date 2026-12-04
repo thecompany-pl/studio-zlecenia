@@ -626,10 +626,24 @@ function tileHtml(t, preview, i = 0) {
     <div class="tile-body">
       <div class="tile-meta">${esc(t.brand || '—')}${t.id ? ' · ' + esc(t.id) : ''}</div>
       <div class="tile-title">${esc(t.title || 'Bez tytułu')}</div>
+      ${t.linkedRea ? `<div class="tile-rea">${ICON.rolka || ''}Nagrania: ${esc(t.reaTitle || t.linkedRea)}</div>` : ''}
       <div class="tile-fmt">${(t.formats || []).map(f => `<span class="fmt">${esc(f.split(' ')[0])}</span>`).join('')}</div>
       <div class="tile-foot"><span class="due ${due.cls}">${ICON.clock}${esc(due.txt)}</span>
         ${t.assigneeName ? `<span class="who"><span class="av" title="${esc(t.assigneeName)}">${initials(t.assigneeName)}</span></span>` : '<span class="free">Wolne</span>'}</div>
     </div></${tag}>`;
+}
+// Siatka kafelków; zlecenia montażowe z tych samych nagrań (≥2) trzymamy razem w jednej ramce z linkiem do realizacji.
+function tilesGrid(list) {
+  const n = {}; list.forEach(t => { if (t.linkedRea) n[t.linkedRea] = (n[t.linkedRea] || 0) + 1; });
+  const done = {}; let i = 0;
+  return `<div class="grid">${list.map(t => {
+    if (!t.linkedRea || n[t.linkedRea] < 2) return tileHtml(t, false, i++);
+    if (done[t.linkedRea]) return '';
+    done[t.linkedRea] = 1;
+    const g = list.filter(x => x.linkedRea === t.linkedRea);
+    return `<div class="tg"><button class="tg-h" data-go="/realizacja/${esc(t.linkedRea)}"><span class="eyebrow">Te same nagrania · ${g.length} zlecenia montażowe</span><span class="tg-t">${esc(t.reaTitle || t.linkedRea)}</span><span class="muted">${esc(t.linkedRea)} · otwórz realizację →</span></button>
+      <div class="grid">${g.map(x => tileHtml(Object.assign({}, x, { linkedRea: '' }), false, i++)).join('')}</div></div>`;
+  }).join('')}</div>`;
 }
 function skeleton(n = 6) { return `<div class="grid">${Array.from({ length: n }, () => '<div class="sk-tile"></div>').join('')}</div>`; }
 
@@ -679,7 +693,7 @@ function drawTiles() {
   list.sort(F.sort === 'priorytet' ? (a, b) => (PR[a.priority] ?? 9) - (PR[b.priority] ?? 9) || dueK(a).localeCompare(dueK(b))
     : F.sort === 'data' ? (a, b) => String(b.createdAt).localeCompare(String(a.createdAt))
     : (a, b) => dueK(a).localeCompare(dueK(b)));
-  $('#tiles').innerHTML = list.length ? `<div class="grid">${list.map((t, i) => tileHtml(t, false, i)).join('')}</div>`
+  $('#tiles').innerHTML = list.length ? tilesGrid(list)
     : `<div class="empty"><div class="h">${BOARD.length ? 'Nic nie pasuje do filtrów' : 'Tablica jest pusta'}</div>${BOARD.length ? 'Zmień filtry albo wyczyść wyszukiwanie.' : 'Nowe zlecenia pojawią się tu zaraz po wysłaniu briefu.'}</div>`;
 }
 
@@ -691,7 +705,7 @@ async function viewMine() {
   $('#app').innerHTML = `<section class="view"><div class="board-head"><div><div class="eyebrow">Twoje</div><h1 class="h1">Moje zlecenia</h1><p class="lead" style="margin:0">${lead}</p></div><button class="btn btn-p" data-go="/nowe">Nowe zlecenie</button></div><div id="tiles">${skeleton(3)}</div></section>`;
   try {
     const list = (await api('listMine')).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    $('#tiles').innerHTML = list.length ? `<div class="grid">${list.map((t, i) => tileHtml(t, false, i)).join('')}</div>`
+    $('#tiles').innerHTML = list.length ? tilesGrid(list)
       : studio ? `<div class="empty"><div class="h">Nie masz przyjętych zleceń</div>Wybierz zlecenie z tablicy i kliknij „Biorę to”.</div>`
         : `<div class="empty"><div class="h">Nie masz jeszcze zleceń</div>Zgłoś pierwsze — zajmie Ci to 3 minuty.</div>`;
   } catch (e) { $('#tiles').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
@@ -732,6 +746,7 @@ function drawProject(p) {
         <div class="card sec"><dl class="kv">
           <dt>Format</dt><dd>${p.formats.map(f => `<span class="fmt" style="font-size:12px;margin-right:4px">${esc(f)}</span>`).join('')}</dd>
           <dt>Platformy</dt><dd>${esc(p.platforms.join(', '))}</dd>
+          ${p.linkedRea ? `<dt>Nagrania</dt><dd><a href="#" data-go="/realizacja/${esc(p.linkedRea.id)}">${esc(p.linkedRea.title)}</a> <span class="dim">· ${esc(p.linkedRea.id)}</span></dd>` : ''}
           <dt>Materiały</dt><dd>${p.materialsLink ? `<a href="${esc(p.materialsLink)}" target="_blank" rel="noopener">${ICON.link} ${esc(p.materialsLink)}</a>` : '—'}</dd>
           <dt>Publikacja</dt><dd>${p.publishDate ? esc(String(p.publishDate).split('-').reverse().join('.')) : '—'}</dd>
           <dt>Zgłasza</dt><dd>${esc(p.requesterName)} · <a href="mailto:${esc(p.requesterEmail)}">${esc(p.requesterEmail)}</a></dd>
@@ -986,6 +1001,7 @@ async function refreshHol() { try { const b = await api('getBootstrap'); HOL = b
     const p = loc.parameter && loc.parameter.p;
     if (p && loc.parameter.t) { TOK[p] = loc.parameter.t; saveTok(); }
     const rz = loc.parameter && loc.parameter.r;
+    if (rz && loc.parameter.m) window.AUTO_MONT = rz;  // link z maila „Zleć montaż tych nagrań"
     render(loc.hash || (p ? '/projekt/' + p : rz ? '/realizacja/' + rz : ''));
   });
   if (isStudio()) api('listBoard').then(l => { B.freeCount = l.filter(t => !t.assigneeEmail && !closed(t)).length; renderTop(); }).catch(() => {});
