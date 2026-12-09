@@ -27,7 +27,10 @@ function mailHtml_(heading, intro, rows, button, note) {
     '<div style="font-size:21px;color:#16161a;font-weight:500;line-height:1.3;margin-bottom:10px">' + heading + '</div>' +
     '<div style="font-size:14px;color:#4a4a52;line-height:1.55;margin-bottom:18px">' + intro + '</div>' +
     '<table style="width:100%;border-collapse:collapse;border-top:1px solid #ececf0">' + tr + '</table>' +
-    (button ? '<div style="margin-top:22px"><a href="' + button[1] + '" style="display:inline-block;background:#DC143C;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-size:14px;font-weight:500">' + esc_(button[0]) + '</a></div>' : '') +
+    (button ? '<div style="margin-top:22px">' + (Array.isArray(button[0]) ? button : [button]).map(function (b, i) {
+      return '<a href="' + b[1] + '" style="display:inline-block;margin:0 8px 8px 0;' + (i ? 'background:#fff;color:#16161a;border:1px solid #d6d6dc;padding:11px 19px' : 'background:#DC143C;color:#fff;padding:12px 20px') +
+        ';text-decoration:none;border-radius:10px;font-size:14px;font-weight:500">' + esc_(b[0]) + '</a>';
+    }).join('') + '</div>' : '') +
     (note ? '<div style="margin-top:18px;font-size:12px;color:#7a7a84;line-height:1.5">' + note + '</div>' : '') +
     '</div></div></div>';
 }
@@ -95,11 +98,11 @@ function sendDeadlineMail_(r) {
 }
 
 function sendReviewMail_(r) {
-  var fin = json_(r.finalFile, null);
+  var fin = finals_(r);
   var left = MAX_REVISIONS - json_(r.revisions, []).length;
   var rows = [['Zlecenie', r.id], ['Montuje', esc_(r.assigneeName) + ' · ' + esc_(r.assigneeEmail)],
     ['Poprawki', left > 0 ? 'zostało ' + left + ' z ' + MAX_REVISIONS + ' tur' : 'wykorzystano ' + MAX_REVISIONS + ' z ' + MAX_REVISIONS + ' tur']];
-  if (fin) rows.push(['Plik do obejrzenia', esc_(fin.name) + ' — na stronie zlecenia']);
+  if (fin.length) rows.push([fin.length > 1 ? 'Pliki do obejrzenia (' + fin.length + ')' : 'Plik do obejrzenia', esc_(fin.map(function (f) { return f.name; }).join(', ')) + ' — na stronie zlecenia']);
   if (r.deliveryLink) rows.push(['Link', '<a style="color:#DC143C" href="' + esc_(r.deliveryLink) + '">' + esc_(r.deliveryLink) + '</a>']);
   send_(r.id, [r.requesterEmail], [r.ownerEmail], 'Do akceptacji: ' + r.title,
     mailHtml_('Materiał czeka na Twoją akceptację', '„' + esc_(r.title) + '" jest gotowy do obejrzenia. Na stronie zlecenia kliknij <b>Akceptuję</b> albo wpisz poprawki i kliknij <b>Wyślij</b>.',
@@ -115,6 +118,26 @@ function sendRevisionMail_(r, rev, u) {
       rev.n >= MAX_REVISIONS ? 'To była ostatnia przysługująca tura poprawek.' : ''), u.email);
 }
 
+function sendCommentMail_(r, text, u, fromStudio) {
+  var box = '<div style="padding:12px 14px;border-radius:10px;background:#f6f6f8;color:#16161a;white-space:pre-wrap">' + esc_(text) + '</div>';
+  var intro = '<b>' + esc_(u.name) + '</b> dodał(a) komentarz do „' + esc_(r.title) + '":<br><br>' + box;
+  if (fromStudio) {
+    send_(r.id, [r.requesterEmail], [r.ownerEmail], 'Komentarz: ' + r.title,
+      mailHtml_('Nowy komentarz od studia', intro, [['Zlecenie', r.id]], ['Odpowiedz w portalu', guestLink_(r)]), u.email);
+  } else {
+    send_(r.id, [r.assigneeEmail || studioEmails_()[0]], [], 'Komentarz: ' + r.title,
+      mailHtml_('Nowy komentarz od zgłaszającego', intro, [['Zlecenie', r.id], ['Zgłasza', esc_(r.requesterName) + ' · ' + esc_(r.requesterEmail)]],
+        ['Odpowiedz w portalu', projectLink_(r.id)]), u.email);
+  }
+}
+
+function sendRejectedMail_(r, u) {
+  send_(r.id, [r.requesterEmail], [r.ownerEmail], 'Odrzucone: ' + r.title,
+    mailHtml_('Zlecenie odrzucone', '<b>' + esc_(u.name) + '</b> ze studia odrzucił(a) zlecenie „' + esc_(r.title) + '". Powód:<br><br><div style="padding:12px 14px;border-radius:10px;background:#f6f6f8;color:#16161a;white-space:pre-wrap">' + esc_(r.rejectReason) + '</div>',
+      [['Zlecenie', r.id]], ['Otwórz zlecenie', guestLink_(r)],
+      'Masz pytania? Odpowiedz na tego maila albo napisz komentarz pod zleceniem.'), u.email);
+}
+
 function sendAcceptedMail_(r, u) {
   if (!r.assigneeEmail) return;
   send_(r.id, [r.assigneeEmail], [], 'Zaakceptowane: ' + r.title,
@@ -124,9 +147,9 @@ function sendAcceptedMail_(r, u) {
 }
 
 function sendDoneMail_(r) {
-  var fin = json_(r.finalFile, null);
+  var fin = finals_(r);
   var rows = [['Zlecenie', r.id], ['Montował(a)', esc_(r.assigneeName)]];
-  if (fin) rows.push(['Plik finalny', esc_(fin.name) + ' — do obejrzenia na stronie zlecenia']);
+  if (fin.length) rows.push([fin.length > 1 ? 'Pliki finalne (' + fin.length + ')' : 'Plik finalny', esc_(fin.map(function (f) { return f.name; }).join(', ')) + ' — do obejrzenia na stronie zlecenia']);
   if (r.deliveryLink) rows.push(['Link', '<a style="color:#DC143C" href="' + esc_(r.deliveryLink) + '">' + esc_(r.deliveryLink) + '</a>']);
   send_(r.id, [r.requesterEmail], [r.ownerEmail], 'Gotowe: ' + r.title,
     mailHtml_('Materiał jest gotowy', '„' + esc_(r.title) + '" — zlecenie zamknięte. Materiał obejrzysz i pobierzesz na stronie zlecenia — link zostaje aktywny.',
