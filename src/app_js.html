@@ -858,75 +858,118 @@ function revisionsCard(p) {
 const FINAL_CHUNK = 4 * 1024 * 1024; // wielokrotność 256 KB (wymóg uploadu wznawialnego Drive)
 // Uwaga: w tym pliku nie może wystąpić ukośnik z gwiazdką — Apps Script bierze go za komentarz i ucina resztę strony.
 const FINAL_EXT = ['mp4', 'mov', 'm4v', 'webm', 'mxf', 'jpg', 'jpeg', 'png', 'gif', 'pdf'];
-let FUP = null; // trwający upload: { projectId, name, size, sent }
+let FUP = null; // trwająca kolejka uploadu: { projectId, files: [{ name, size, sent, state }] }
+const FSEL = {};   // wybrany plik w podglądzie, per zlecenie
+let FVIEW = store.get('stz_fview', 'grid'); // 'grid' (miniatury) | 'list'
+
+function finalThumb(f) {
+  const ext = String(f.name).split('.').pop().toLowerCase();
+  const icon = ext === 'pdf' ? ICON.doc : /^(jpe?g|png|gif)$/.test(ext) ? ICON.img : ICON.rolka;
+  return `<span class="ff-th"><span class="ff-ic">${icon}</span><img src="${PROTO}drive.google.com/thumbnail?id=${encodeURIComponent(f.id)}&sz=w480" alt="" loading="lazy" onerror="this.remove()"></span>`;
+}
 
 function finalCard(p) {
-  const f = p.finalFile;
+  const files = p.finalFiles || (p.finalFile ? [p.finalFile] : []);
   const up = FUP && FUP.projectId === p.id;
+  const f = files.find(x => x.id === FSEL[p.id]) || files[files.length - 1];
+  const del = id => p.can.edit ? `<button class="btn btn-g ff-del" data-fdel="${esc(id)}" title="Usuń plik">${ICON.x} Usuń</button>` : '';
   const preview = f ? `<div class="final-prev"><iframe src="${DRIVE_FILE}${encodeURIComponent(f.id)}/preview" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe></div>
-      <div class="final-meta"><span>${esc(f.name)} · ${fmtSize(f.size)} · ${esc(f.by || '')} ${fmtTs(f.at)}</span></div>
-      <div class="final-acts"><a class="btn btn-p" href="${PROTO}drive.google.com/uc?export=download&id=${encodeURIComponent(f.id)}" target="_blank" rel="noopener">${ICON.dl} Pobierz plik</a><a class="btn btn-g" href="${DRIVE_FILE}${encodeURIComponent(f.id)}/view" target="_blank" rel="noopener">${ICON.link} Otwórz na Drive</a></div>
+      <div class="final-meta"><span><b>${esc(f.name)}</b> · ${fmtSize(f.size)} · ${esc(f.by || '')} ${fmtTs(f.at)}</span></div>
+      <div class="final-acts"><a class="btn btn-p" href="${PROTO}drive.google.com/uc?export=download&id=${encodeURIComponent(f.id)}" target="_blank" rel="noopener">${ICON.dl} Pobierz</a><a class="btn btn-g" href="${DRIVE_FILE}${encodeURIComponent(f.id)}/view" target="_blank" rel="noopener">${ICON.link} Otwórz na Drive</a>${del(f.id)}</div>
       <div class="hint">Świeżo wrzucone wideo Drive przetwarza kilka minut — jeśli podgląd jest pusty, odśwież za chwilę.</div>` : '';
-  const progress = up ? `<div class="file" style="margin-top:12px"><div style="flex:1;min-width:0"><div class="nm">${esc(FUP.name)}</div><div class="bar"><i id="fupBar" style="width:${Math.round(FUP.sent / FUP.size * 100)}%"></i></div></div><span class="sz" id="fupTxt">${fmtSize(FUP.sent)} / ${fmtSize(FUP.size)}</span></div>` : '';
-  const drop = p.can.edit && !up ? `<label class="dz" data-final style="margin-top:${f ? 14 : 0}px"><input type="file" accept=".mp4,.mov,.m4v,.webm,.mxf,.jpg,.jpeg,.png,.gif,.pdf"><div class="ic">${ICON.up}</div><div class="t1">${f ? 'Podmień plik finalny' : 'Wrzuć plik finalny do wglądu'}</div><div class="t2">.mp4 .mov .webm .jpg .png .pdf · do 2 GB · zgłaszający zobaczy go na tej stronie</div></label>` : '';
-  if (!f && !p.can.edit) return `<div class="card sec"><div class="card-t">Materiał finalny</div><p class="muted" style="margin:0;font-size:14px">Gotowy materiał pojawi się tutaj do obejrzenia, gdy studio skończy montaż.</p></div>`;
-  return `<div class="card sec" id="finalCard"><div class="card-t">Materiał finalny ${f ? '' : '<span class="dim">· jeszcze nie ma</span>'}</div>${preview}${progress}${drop}</div>`;
+  const many = files.length > 1;
+  const items = many ? (FVIEW === 'list'
+    ? `<div class="ff-list">${files.map(x => `<div class="ff-row ${x === f ? 'on' : ''}"><button class="ff-pick" data-fsel="${esc(x.id)}">${finalThumb(x)}<span class="ff-nm">${esc(x.name)}</span><span class="dim">${fmtSize(x.size)}</span><span class="dim ff-when">${esc(x.by || '')} ${fmtTs(x.at)}</span></button>${p.can.edit ? `<button class="x" data-fdel="${esc(x.id)}" title="Usuń plik">${ICON.x}</button>` : ''}</div>`).join('')}</div>`
+    : `<div class="ff-grid">${files.map(x => `<div class="ff-cell ${x === f ? 'on' : ''}"><button class="ff-pick" data-fsel="${esc(x.id)}">${finalThumb(x)}<span class="ff-nm">${esc(x.name)}</span><span class="dim">${fmtSize(x.size)}</span></button>${p.can.edit ? `<button class="x ff-x" data-fdel="${esc(x.id)}" title="Usuń plik">${ICON.x}</button>` : ''}</div>`).join('')}</div>`) : '';
+  const toggle = many ? `<div class="seg ff-seg"><button data-fview="grid" class="${FVIEW !== 'list' ? 'on' : ''}">Miniatury</button><button data-fview="list" class="${FVIEW === 'list' ? 'on' : ''}">Lista</button></div>` : '';
+  const progress = up ? `<div class="ff-q">${FUP.files.map((q, i) => `<div class="file"><div style="flex:1;min-width:0"><div class="nm">${esc(q.name)}</div><div class="bar"><i id="fupBar${i}" style="width:${Math.round(q.sent / q.size * 100)}%"></i></div></div><span class="sz" id="fupTxt${i}">${q.state === 'done' ? 'gotowe' : q.state === 'err' ? 'błąd' : q.state === 'wait' ? 'w kolejce' : fmtSize(q.sent) + ' / ' + fmtSize(q.size)}</span></div>`).join('')}</div>` : '';
+  const drop = p.can.edit && !up ? `<label class="dz" data-final style="margin-top:${files.length ? 14 : 0}px"><input type="file" multiple accept=".mp4,.mov,.m4v,.webm,.mxf,.jpg,.jpeg,.png,.gif,.pdf"><div class="ic">${ICON.up}</div><div class="t1">${files.length ? 'Dodaj kolejne pliki' : 'Wrzuć pliki finalne do wglądu'}</div><div class="t2">Możesz zaznaczyć kilka naraz · .mp4 .mov .webm .jpg .png .pdf · do 2 GB każdy · zgłaszający zobaczy je na tej stronie</div></label>` : '';
+  if (!files.length && !p.can.edit) return `<div class="card sec"><div class="card-t">Materiał finalny</div><p class="muted" style="margin:0;font-size:14px">Gotowy materiał pojawi się tutaj do obejrzenia, gdy studio skończy montaż.</p></div>`;
+  return `<div class="card sec" id="finalCard"><div class="ff-head"><div class="card-t" style="margin:0">Materiał finalny ${files.length ? (many ? `<span class="dim">· ${files.length} pliki</span>` : '') : '<span class="dim">· jeszcze nie ma</span>'}</div>${toggle}</div>${preview}${items}${progress}${drop}</div>`;
 }
 
 function bindFinal(p) {
+  const card = $('#finalCard');
+  if (card) {
+    $$('[data-fview]', card).forEach(b => b.onclick = () => { FVIEW = b.dataset.fview; store.set('stz_fview', FVIEW); redrawFinal(p); });
+    $$('[data-fsel]', card).forEach(b => b.onclick = () => { FSEL[p.id] = b.dataset.fsel; redrawFinal(p); });
+    $$('[data-fdel]', card).forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      const files = p.finalFiles || [], x = files.find(y => y.id === b.dataset.fdel);
+      if (!x || !confirm(`Usunąć plik „${x.name}” ze zlecenia? Na Drive trafi do kosza.`)) return;
+      b.disabled = true; b.innerHTML = '<span class="spin"></span>';
+      api('deleteFinal', p.id, x.id).then(np => { if (FSEL[p.id] === x.id) delete FSEL[p.id]; toast('Plik usunięty. Na Drive leży w koszu.', 'ok'); drawProject(np); })
+        .catch(err => { toast(err.message, 'bad'); drawProject(p); });
+    });
+  }
   const dz = $('[data-final]');
   if (!dz) return;
   const inp = $('input', dz);
-  const go = file => file && uploadFinal(p, file);
-  inp.onchange = () => go(inp.files[0]);
+  const go = list => list && list.length && uploadFinals(p, [...list]);
+  inp.onchange = () => go(inp.files);
   dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
   dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
-  dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag'); go(e.dataTransfer.files[0]); });
+  dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag'); go(e.dataTransfer.files); });
+}
+// Przerysowanie samej karty plików (bez przeładowania całego zlecenia i podglądu reszty strony).
+function redrawFinal(p) {
+  const card = $('#finalCard');
+  if (!card) return drawProject(p);
+  const tmp = document.createElement('div'); tmp.innerHTML = finalCard(p);
+  card.replaceWith(tmp.firstElementChild); bindFinal(p);
 }
 
-async function uploadFinal(p, file) {
-  const ext = file.name.split('.').pop().toLowerCase();
-  if (!FINAL_EXT.includes(ext)) return toast('Niedozwolony typ pliku: .' + ext, 'bad');
-  if (file.size > 2 * 1024 ** 3) return toast('Plik finalny może mieć maks. 2 GB.', 'bad');
-  FUP = { projectId: p.id, name: file.name, size: file.size, sent: 0 };
-  drawProject(p);
+// Kilka plików naraz: walidacja na starcie, potem po kolei (jeden upload na raz — stabilniej przy dużych plikach).
+async function uploadFinals(p, files) {
+  const ok = [];
+  for (const file of files) {
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!FINAL_EXT.includes(ext)) { toast(`„${file.name}” — niedozwolony typ pliku .${ext}`, 'bad'); continue; }
+    if (file.size > 2 * 1024 ** 3) { toast(`„${file.name}” — maks. 2 GB.`, 'bad'); continue; }
+    ok.push(file);
+  }
+  if (!ok.length) return;
+  FUP = { projectId: p.id, files: ok.map(f => ({ name: f.name, size: f.size, sent: 0, state: 'wait' })) };
+  redrawFinal(p);
   window.addEventListener('beforeunload', warnLeave);
-  const showSent = sent => { FUP.sent = sent; if ($('#fupBar')) { $('#fupBar').style.width = Math.round(sent / file.size * 100) + '%'; $('#fupTxt').textContent = fmtSize(sent) + ' / ' + fmtSize(file.size); } };
-  let res = null;
+  let last = p, done = 0;
+  for (let i = 0; i < ok.length; i++) {
+    FUP.files[i].state = 'up';
+    if ($('#fupTxt' + i)) $('#fupTxt' + i).textContent = '0 B / ' + fmtSize(ok[i].size);
+    try {
+      const res = await uploadOneFinal(p, ok[i], i);
+      if (res && res.project) last = res.project;
+      FUP.files[i].state = 'done'; done++;
+    } catch (e) { FUP.files[i].state = 'err'; toast(`„${ok[i].name}”: ${e.message}`, 'bad'); }
+    if ($('#fupTxt' + i)) $('#fupTxt' + i).textContent = FUP.files[i].state === 'done' ? 'gotowe' : 'błąd';
+  }
+  FUP = null;
+  window.removeEventListener('beforeunload', warnLeave);
+  if (done) toast(done > 1 ? `Wrzucono ${done} pliki.` : 'Plik finalny wrzucony.', 'ok');
+  if (route === '/projekt/' + p.id || route === '/projekt/' + encodeURIComponent(p.id)) drawProject(last);
+}
+
+async function uploadOneFinal(p, file, i) {
+  const showSent = sent => { FUP.files[i].sent = sent; if ($('#fupBar' + i)) { $('#fupBar' + i).style.width = Math.round(sent / file.size * 100) + '%'; $('#fupTxt' + i).textContent = fmtSize(sent) + ' / ' + fmtSize(file.size); } };
   if (DIRECT_OK) {
     try {
       const s = await api('startFinalDirect', p.id, file.name, file.type || 'application/octet-stream', file.size, location.origin);
       const fileId = await putDirect(s.url, file, showSent);
-      res = await api('finishFinalDirect', s.uploadId, fileId);
+      return await api('finishFinalDirect', s.uploadId, fileId);
     } catch (e) {
-      if (e.message !== 'direct-network') { FUP = null; toast(e.message, 'bad'); drawProject(p); window.removeEventListener('beforeunload', warnLeave); return; }
+      if (e.message !== 'direct-network') throw e;
       DIRECT_OK = false; showSent(0);
     }
   }
-  if (res) {
-    FUP = null;
-    toast('Plik finalny wrzucony.', 'ok');
-    if (route === '/projekt/' + p.id || route === '/projekt/' + encodeURIComponent(p.id)) drawProject(res.project);
-    window.removeEventListener('beforeunload', warnLeave);
-    return;
+  const id = await api('startFinalUpload', p.id, file.name, file.type || 'application/octet-stream', file.size);
+  let offset = 0, res = null;
+  while (offset < file.size) {
+    const b64 = await readB64(file.slice(offset, offset + FINAL_CHUNK));
+    res = await api('uploadFinalChunk', id, offset, b64);
+    offset = res.done ? file.size : res.next;
+    showSent(offset);
   }
-  try {
-    const id = await api('startFinalUpload', p.id, file.name, file.type || 'application/octet-stream', file.size);
-    let offset = 0;
-    while (offset < file.size) {
-      const b64 = await readB64(file.slice(offset, offset + FINAL_CHUNK));
-      res = await api('uploadFinalChunk', id, offset, b64);
-      offset = res.done ? file.size : res.next;
-      FUP.sent = offset;
-      if ($('#fupBar')) { $('#fupBar').style.width = Math.round(offset / file.size * 100) + '%'; $('#fupTxt').textContent = fmtSize(offset) + ' / ' + fmtSize(file.size); }
-    }
-    FUP = null;
-    toast('Plik finalny wrzucony.', 'ok');
-    if (route === '/projekt/' + p.id || route === '/projekt/' + encodeURIComponent(p.id)) drawProject(res.project);
-  } catch (e) {
-    FUP = null; toast(e.message, 'bad'); drawProject(p);
-  }
-  window.removeEventListener('beforeunload', warnLeave);
+  return res;
 }
 function warnLeave(e) { e.preventDefault(); e.returnValue = ''; }
 

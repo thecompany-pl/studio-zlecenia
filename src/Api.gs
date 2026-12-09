@@ -211,7 +211,7 @@ function getProject(id, token) {
     claimedAt: r.claimedAt, deliveryLink: r.deliveryLink, linkedRea: reaByProject_()[r.id] || null,
     scriptFiles: json_(r.scriptFiles, []), timecodesFile: json_(r.timecodesFile, null),
     timecodes: json_(r.timecodes, []), coverFileId: r.coverFileId, coverThumb: r.coverThumb,
-    finalFile: json_(r.finalFile, null),
+    finalFiles: finals_(r), finalFile: finals_(r).slice(-1)[0] || null,
     revisions: json_(r.revisions, []), maxRevisions: MAX_REVISIONS, acceptedAt: r.acceptedAt, acceptedBy: r.acceptedBy,
     rejectReason: r.rejectReason, rejectedAt: r.rejectedAt, rejectedBy: r.rejectedBy,
     history: rows_('Historia').filter(function (h) { return h.projectId === id; })
@@ -346,7 +346,7 @@ function updateProject(id, patch) {
     var clean = { updatedAt: nowIso_() }, notes = [];
     if (patch.status !== undefined && patch.status !== r.status) {
       if (STATUSES.indexOf(patch.status) < 0) throw new Error('Nieznany status.');
-      if (patch.status === 'Gotowe' && !(patch.deliveryLink || r.deliveryLink || r.finalFile)) throw new Error('Przed „Gotowe" wrzuć plik finalny albo wklej link do materiału.');
+      if (patch.status === 'Gotowe' && !(patch.deliveryLink || r.deliveryLink || finals_(r).length)) throw new Error('Przed „Gotowe" wrzuć plik finalny albo wklej link do materiału.');
       clean.status = patch.status; notes.push('status → ' + patch.status);
     }
     if (patch.deliveryLink !== undefined && patch.deliveryLink !== r.deliveryLink) {
@@ -391,6 +391,7 @@ function startFinalUpload(projectId, name, mime, size) {
   var r = findProject_(projectId);
   if (!r) throw new Error('Nie znaleziono zlecenia.');
   if (r.assigneeEmail !== u.email && u.role !== 'admin') throw new Error('Plik finalny wrzuca osoba przypisana albo admin.');
+  if (finals_(r).length >= FINAL_MAX_FILES) throw new Error('Zlecenie ma już ' + FINAL_MAX_FILES + ' plików — usuń niepotrzebne.');
   var ext = String(name).split('.').pop().toLowerCase();
   if (FINAL_EXT.indexOf(ext) < 0) throw new Error('Niedozwolony typ pliku: .' + ext);
   if (!(size > 0 && size <= FINAL_MAX)) throw new Error('Plik finalny może mieć maks. 2 GB.');
@@ -413,6 +414,7 @@ function startFinalDirect(projectId, name, mime, size, origin) {
   var r = findProject_(projectId);
   if (!r) throw new Error('Nie znaleziono zlecenia.');
   if (r.assigneeEmail !== u.email && u.role !== 'admin') throw new Error('Plik finalny wrzuca osoba przypisana albo admin.');
+  if (finals_(r).length >= FINAL_MAX_FILES) throw new Error('Zlecenie ma już ' + FINAL_MAX_FILES + ' plików — usuń niepotrzebne.');
   var ext = String(name).split('.').pop().toLowerCase();
   if (FINAL_EXT.indexOf(ext) < 0) throw new Error('Niedozwolony typ pliku: .' + ext);
   if (!(size > 0 && size <= FINAL_MAX)) throw new Error('Plik finalny może mieć maks. 2 GB.');
@@ -433,14 +435,38 @@ function finishFinalDirect(uploadId, fileId) {
   return registerFinal_(s, fileId, u);
 }
 
+// Pliki finalne: lista w kolumnie finalFile (stare zlecenia mają tam pojedynczy obiekt).
+var FINAL_MAX_FILES = 30;
+function finals_(r) {
+  var x = json_(r.finalFile, null);
+  return !x ? [] : Array.isArray(x) ? x : [x];
+}
+
 function registerFinal_(s, fileId, u) {
   var meta = { id: fileId, name: s.name, mime: s.mime, size: s.size, at: nowIso_(), by: u.name };
   withProjectLock_(s.projectId, function (r) {
-    update_('Projekty', r._row, { finalFile: JSON.stringify(meta), updatedAt: nowIso_() });
+    var list = finals_(r).filter(function (f) { return f.id !== fileId; }).concat([meta]);
+    update_('Projekty', r._row, { finalFile: JSON.stringify(list), updatedAt: nowIso_() });
     log_(r.id, u.email, 'Plik finalny', s.name);
     shareFinal_(fileId, r);
   });
   return { done: true, project: getProject(s.projectId) };
+}
+
+// Realizator (osoba przypisana) albo admin usuwa wrzucony plik: znika ze zlecenia, a na Drive trafia do kosza (do odzyskania 30 dni).
+function deleteFinal(projectId, fileId) {
+  var u = requireStudio_();
+  var name = '';
+  withProjectLock_(projectId, function (r) {
+    if (r.assigneeEmail !== u.email && u.role !== 'admin') throw new Error('Plik usuwa osoba przypisana do zlecenia albo admin.');
+    var list = finals_(r), hit = list.filter(function (f) { return f.id === fileId; })[0];
+    if (!hit) throw new Error('Tego pliku już nie ma w zleceniu.');
+    name = hit.name;
+    update_('Projekty', r._row, { finalFile: JSON.stringify(list.filter(function (f) { return f.id !== fileId; })), updatedAt: nowIso_() });
+    log_(r.id, u.email, 'Usunięto plik finalny', name);
+  });
+  try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) {}
+  return getProject(projectId);
 }
 
 function uploadFinalChunk(uploadId, offset, b64) {

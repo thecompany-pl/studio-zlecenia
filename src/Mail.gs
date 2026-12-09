@@ -98,11 +98,11 @@ function sendDeadlineMail_(r) {
 }
 
 function sendReviewMail_(r) {
-  var fin = json_(r.finalFile, null);
+  var fin = finals_(r);
   var left = MAX_REVISIONS - json_(r.revisions, []).length;
   var rows = [['Zlecenie', r.id], ['Montuje', esc_(r.assigneeName) + ' · ' + esc_(r.assigneeEmail)],
     ['Poprawki', left > 0 ? 'zostało ' + left + ' z ' + MAX_REVISIONS + ' tur' : 'wykorzystano ' + MAX_REVISIONS + ' z ' + MAX_REVISIONS + ' tur']];
-  if (fin) rows.push(['Plik do obejrzenia', esc_(fin.name) + ' — na stronie zlecenia']);
+  if (fin.length) rows.push([fin.length > 1 ? 'Pliki do obejrzenia (' + fin.length + ')' : 'Plik do obejrzenia', esc_(fin.map(function (f) { return f.name; }).join(', ')) + ' — na stronie zlecenia']);
   if (r.deliveryLink) rows.push(['Link', '<a style="color:#DC143C" href="' + esc_(r.deliveryLink) + '">' + esc_(r.deliveryLink) + '</a>']);
   send_(r.id, [r.requesterEmail], [r.ownerEmail], 'Do akceptacji: ' + r.title,
     mailHtml_('Materiał czeka na Twoją akceptację', '„' + esc_(r.title) + '" jest gotowy do obejrzenia. Na stronie zlecenia kliknij <b>Akceptuję</b> albo wpisz poprawki i kliknij <b>Wyślij</b>.',
@@ -147,9 +147,9 @@ function sendAcceptedMail_(r, u) {
 }
 
 function sendDoneMail_(r) {
-  var fin = json_(r.finalFile, null);
+  var fin = finals_(r);
   var rows = [['Zlecenie', r.id], ['Montował(a)', esc_(r.assigneeName)]];
-  if (fin) rows.push(['Plik finalny', esc_(fin.name) + ' — do obejrzenia na stronie zlecenia']);
+  if (fin.length) rows.push([fin.length > 1 ? 'Pliki finalne (' + fin.length + ')' : 'Plik finalny', esc_(fin.map(function (f) { return f.name; }).join(', ')) + ' — do obejrzenia na stronie zlecenia']);
   if (r.deliveryLink) rows.push(['Link', '<a style="color:#DC143C" href="' + esc_(r.deliveryLink) + '">' + esc_(r.deliveryLink) + '</a>']);
   send_(r.id, [r.requesterEmail], [r.ownerEmail], 'Gotowe: ' + r.title,
     mailHtml_('Materiał jest gotowy', '„' + esc_(r.title) + '" — zlecenie zamknięte. Materiał obejrzysz i pobierzesz na stronie zlecenia — link zostaje aktywny.',
